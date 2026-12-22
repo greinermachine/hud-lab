@@ -48,4 +48,4 @@ if __name__ == "__main__":
         parser.error("road.mp4 already exists. Move it first if you want to regenerate it.")
     with tempfile.TemporaryDirectory(dir=ROOT) as directory:
         prepare(Path(directory), args.local)
-    print("Open index.html and choose How it works > Camera replay.")
+    print("Created road.mp4 for the mixed film render.")

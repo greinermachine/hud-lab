@@ -1,6 +1,7 @@
 node_modules/
 __pycache__/
 *.mp4
+!media/road.mp4
 *.wav
 *.hevc
 *.rgba

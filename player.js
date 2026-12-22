@@ -9,8 +9,8 @@ glass.scale(2, 2);
 const scenes = [...document.querySelectorAll('[data-start]')];
 const fps = 20;
 let current = 0;
-const recorded = new URLSearchParams(location.search).get('camera') === '1';
-const sunset = recorded ? null : createSunset((width,height) => {
+let recorded = false;
+const sunset = createSunset((width,height) => {
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;
@@ -49,7 +49,7 @@ function show(n) {
 
 function advance(now) {
   if (!playing) return;
-  cursor = (cursor + (now - lastTime) * fps * +get('rate').value / 1000) % data.length;
+  cursor = (cursor + Math.max(0, now - lastTime) * fps * +get('rate').value / 1000) % data.length;
   lastTime = now;
   if (current !== Math.floor(cursor)) show(Math.floor(cursor));
   ticker = requestAnimationFrame(advance);
@@ -68,7 +68,7 @@ function pause() {
 }
 let ticker;
 function present(time, metadata) {
-  if (!video.seeking && !paused()) show(Math.round(metadata.mediaTime * fps));
+  if (recorded && !video.seeking && !video.paused) show(Math.round(metadata.mediaTime * fps));
   video.requestVideoFrameCallback(present);
 }
 function seek(n) {
@@ -79,12 +79,17 @@ function seek(n) {
     show(target);
     return;
   }
+  // Hold the requested frame until the camera clip has a timeline.
+  if (video.readyState < 1) {
+    current = target;
+    return;
+  }
   // Land just inside the frame, including after repeated single-frame steps.
   video.currentTime = (target + 0.1) / fps;
 }
 function step(direction) {
   pause();
-  const from = video.seeking ? Math.floor(video.currentTime * fps) : current;
+  const from = recorded && video.seeking ? Math.floor(video.currentTime * fps) : current;
   seek(from + direction);
 }
 function start() {
@@ -120,6 +125,7 @@ function setMode(next, mirror = false) {
   mode = next;
   reflection = mirror;
   get('sourceBadge').hidden = reflection;
+  document.querySelector('.views').hidden = reflection;
   get('reflect').setAttribute('aria-pressed', reflection);
   get('reflect').textContent = reflection ? 'Back to replay' : 'Desk reflection';
   get('previewText').hidden = reflection;
@@ -144,14 +150,35 @@ function changeView() {
   redraw();
 }
 function showError() {
-  get('error').textContent = 'Add the matching road.mp4 or ';
-  const back = document.createElement('a');
-  back.href = '?';
-  back.textContent = 'open the animated road';
-  get('error').append(back);
+  if (!recorded) return;
+  setSource(false);
+  get('error').textContent = 'Camera replay unavailable. Showing the animated road.';
   get('error').hidden = false;
+  setTimeout(() => { get('error').hidden = true; }, 3500);
 }
 
+function setSource(camera) {
+  if (camera === recorded) return;
+  const resume = !paused();
+  pause();
+  recorded = camera;
+  get('sunset').setAttribute('aria-pressed', !camera);
+  get('camera').setAttribute('aria-pressed', camera);
+  get('error').hidden = true;
+  get('loading').hidden = !camera;
+  if (location.protocol !== 'file:') {
+    const url = new URL(location.href);
+    if (camera) url.searchParams.set('camera','1');
+    else url.searchParams.delete('camera');
+    history.replaceState(null, '', url);
+  }
+  if (camera && (!video.src || video.error)) video.src = 'media/road.mp4';
+  seek(current);
+  if (resume) start();
+}
+
+get('sunset').onclick = () => setSource(false);
+get('camera').onclick = () => setSource(true);
 get('toggle').onclick = toggle;
 get('surface').onclick = toggle;
 get('previous').onclick = () => step(-1);
@@ -221,18 +248,18 @@ document.addEventListener('keydown', event => {
 
 video.onplay = stateChanged;
 video.onpause = stateChanged;
-video.onseeked = () => show(Math.floor(video.currentTime * fps + 1e-5));
-video.onloadeddata = () => {
-  changeView();
-  seek(182);
-  video.requestVideoFrameCallback(present);
+video.onseeked = () => {
+  if (!recorded) return;
+  get('loading').hidden = true;
+  show(Math.floor(video.currentTime * fps + 1e-5));
+};
+video.onloadedmetadata = () => { if (recorded) seek(current); };
+if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(present);
+else video.ontimeupdate = () => {
+  if (recorded && !video.paused && !video.seeking) show(Math.floor(video.currentTime * fps));
 };
 video.onerror = showError;
 setMode('ribbon');
-if (recorded) {
-  get('sourceBadge').textContent = 'Simulated HUD · camera replay';
-  video.src = 'road.mp4';
-} else {
-  changeView();
-  seek(182);
-}
+changeView();
+seek(182);
+if (new URLSearchParams(location.search).get('camera') === '1') setSource(true);

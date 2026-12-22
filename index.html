@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HUD Lab · openpilot replay</title>
+<meta name="description" content="Try three simulated windshield displays over a sunset drive or a real openpilot camera replay. Move the head slider to see how alignment changes.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'">
 <style>
 * { box-sizing:border-box }
@@ -32,6 +33,15 @@ nav button[aria-current=true] { background:#303737; color:#fff; box-shadow:0 1px
 #glass { z-index:1 }
 #surface { position:absolute; inset:0; width:100%; border-radius:0; background:none; z-index:2 }
 #surface:focus-visible { outline-offset:-4px }
+.views, #sourceBadge { position:absolute; top:clamp(9px,1.5vw,20px); z-index:3; background:#081423df; border:1px solid #ffffff30; border-radius:12px }
+.views { left:2%; display:flex; gap:2px; padding:3px }
+.views button { font-size:14px; color:#e7ecf2; padding:8px 13px; font-weight:550 }
+.views button[aria-pressed=true] { color:#081c1a; background:var(--green) }
+.views button:hover:not([aria-pressed=true]) { background:#ffffff24 }
+.views svg { width:17px; height:17px }
+#sourceBadge { right:2%; color:white; font-size:12px; font-weight:550; padding:7px 12px; pointer-events:none }
+#loading { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:3; background:#07131aed; border-radius:10px; padding:10px 16px; white-space:nowrap; pointer-events:none }
+#error a { color:var(--green) }
 .speed { position:absolute; bottom:0; left:0; z-index:3; pointer-events:none; padding:12% 18% 2.3% 2.8%; align-items:baseline; gap:8px; background:radial-gradient(ellipse at bottom left, #05090994,transparent 70%); text-shadow:0 1px 5px #0007 }
 #mph { font-size:clamp(30px,4vw,62px); font-weight:500; letter-spacing:-.06em; line-height:1; font-variant-numeric:tabular-nums }
 .unit { font-size:clamp(12px,1.2vw,18px); color:#fffe; font-weight:500 }
@@ -94,6 +104,8 @@ dd { margin:0; text-align:right; font-variant-numeric:tabular-nums }
   .modes button,nav button { padding:0 10px }
 }
 @media(max-width:760px) {
+  .views button { font-size:12px; padding:7px 9px; gap:5px }
+  #sourceBadge { font-size:11px; padding:5px 8px }
   main { width:94vw; margin:12px auto }
   header { grid-template-columns:1fr auto; gap:12px; margin-bottom:12px }
   nav { grid-column:1/-1; grid-row:2; justify-content:center }
@@ -118,6 +130,8 @@ dd { margin:0; text-align:right; font-variant-numeric:tabular-nums }
 }
 @media(max-width:390px) {
   .style { gap:3px }
+  .views svg { display:none }
+  .views button { padding:6px 7px }
 }
 @media(max-height:500px) and (orientation:landscape) {
   main { width:min(96vw, max(450px, (100dvh - 195px)*16/9)); margin:4px }
@@ -155,14 +169,19 @@ dd { margin:0; text-align:right; font-variant-numeric:tabular-nums }
     </nav>
     <button id="about" aria-label="How it works"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg><span>How it works</span></button>
   </header>
-  <section id="player" aria-label="Animated replay of recorded openpilot predictions">
+  <section id="player" aria-label="Interactive replay of recorded openpilot predictions">
     <div class="stage">
       <video hidden muted playsinline loop preload="auto"></video>
       <canvas width="960" height="540" id="road" aria-label="Animated sunset road or optional camera replay"></canvas>
       <canvas width="1920" height="1080" id="glass" aria-label="Projected model path"></canvas>
       <button id="surface" aria-label="Play or pause video" tabindex="-1"></button>
       <div class="speed" hidden><span id="mph">–</span><span class="unit">mph</span></div>
-      <span id="sourceBadge" style="position:absolute;top:4%;right:3%;color:white;background:#08162dcc;font:600 12px system-ui;padding:6px 12px;border-radius:20px;pointer-events:none">Simulated HUD · animated road</span>
+      <div class="views" role="group" aria-label="Road view">
+        <button id="sunset" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18h20M6 22h12M6 15a6 6 0 0 1 12 0M12 2v3M3 6l2 2M21 6l-2 2M1 13h2m18 0h2"/></svg>Sunset</button>
+        <button id="camera" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>Road camera</button>
+      </div>
+      <span id="sourceBadge">Simulated HUD</span>
+      <span id="loading" role="status" hidden>Loading road camera…</span>
       <p id="error" hidden></p>
     </div>
     <div class="controls">
@@ -209,11 +228,11 @@ dd { margin:0; text-align:right; font-variant-numeric:tabular-nums }
 <dialog aria-labelledby="detailTitle">
   <button class="icon" id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   <h2 id="detailTitle">How it works</h2>
-  <p>This offline experiment puts recorded openpilot predictions on an animated road. You can also load the matching camera replay. The sliders simulate movement. Your camera and microphone stay off.</p>
+  <p>Switch between <b>Sunset</b> and <b>Road camera</b> to see the same openpilot prediction on an animated road and on the original driving footage. Pause first to compare a single frame. Your camera and microphone stay off.</p>
   <p><b>3s preview</b> shows measured speed and the model’s speed prediction three seconds ahead. The diagram exaggerates turns. Each dot represents half a second of travel.</p>
   <p><b>Time dots and Ribbon</b> show predictions above the hood, up to 45 m ahead or just before a detected vehicle. When you move the head slider, the white dashes show the original prediction. The drift estimate uses a flat virtual image and a single fixed viewpoint.</p>
   <p><b>Desk reflection</b> flips the preview vertically on black. Try it on a stationary desk with a clear plastic cover angled above the screen.</p>
-  <p><a href="?camera=1">Camera replay</a> requires a local road.mp4 file. <a href="?">Return to the animated road</a>.</p>
+  <p>This is a simulation for tabletop use. <a href="https://youtu.be/tcuiMVyTLwU" target="_blank" rel="noopener">Watch the video</a> or <a href="https://github.com/greinermachine/hud-lab" target="_blank" rel="noopener">see the code</a>.</p>
   <dl>
     <dt>Recording</dt><dd>comma four · openpilot 0.10.4</dd>
     <dt>Source</dt><dd><a href="https://github.com/commaai/openpilot/blob/master/openpilot/tools/replay/replay.h" target="_blank" rel="noopener">comma.ai demo drive</a></dd>
@@ -228,6 +247,6 @@ dd { margin:0; text-align:right; font-variant-numeric:tabular-nums }
 <script src="render.js"></script>
 <script src="hud.js"></script>
 <script src="sunset.js"></script>
-<script src="player.js"></script>
+<script src="player.js?v=2"></script>
 </body>
 </html>
