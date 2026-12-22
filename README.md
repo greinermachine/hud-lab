@@ -2,7 +2,7 @@
 
 What if you could see openpilot’s predicted path on your windshield? I made a little browser demo to try it out, complete with a sunset drive and a few too many palm trees.
 
-**[Watch the mixed demo on YouTube](https://www.youtube.com/@Nick-R-G)**
+**[Watch the mixed demo on YouTube](https://youtu.be/tcuiMVyTLwU)**
 
 ## Take a spin
 

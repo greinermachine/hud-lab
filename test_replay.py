@@ -18,6 +18,7 @@ with sync_playwright() as playwright:
             expect(scrub).to_have_value("182")
             continue
         expect(scrub).to_have_value("182")
+        expect(scrub).to_have_attribute("aria-valuetext", "00:09 · frame 12664")
         assert page.locator('[data-mode="ribbon"]').get_attribute("aria-pressed") == "true"
         page.locator("#toggle").click()
         expect(scrub).not_to_have_value("182")

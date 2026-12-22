@@ -41,7 +41,7 @@ function show(n) {
   get('mph').textContent = Math.round(frame.mph);
   get('elapsed').textContent = timestamp(current);
   scrub.value = current;
-  scrub.setAttribute('aria-valuetext', timestamp(current) + ' · frame ' + frame.id);
+  scrub.setAttribute('aria-valuetext', timestamp(current) + ' · frame ' + data[current].id);
   get('progress').style.width = 100 * current / (data.length - 1) + '%';
   const active = scenes.findLast(button => current >= +button.dataset.start);
   for (const button of scenes) button.setAttribute('aria-current', button === active);
