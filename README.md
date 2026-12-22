@@ -1,4 +1,4 @@
-# HUD Lab 🌴
+# HUD Lab
 
 What if you could see openpilot’s predicted path on your windshield? I made a little browser demo to try it out, complete with a sunset drive and a few too many palm trees.
 
