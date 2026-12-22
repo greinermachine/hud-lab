@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HUD Lab · openpilot replay</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'">
+<style>
+* { box-sizing:border-box }
+:root { color-scheme:dark; --green:#75f5cc; --quiet:#a1aaa9; --line:#2c3233 }
+body { margin:0; background:#0b0e0f; color:#eff4f3; font:15px/1.4 "Segoe UI",system-ui,sans-serif; min-height:100dvh; display:grid; place-items:center }
+button,select,input { font:inherit; color:inherit; cursor:pointer; touch-action:manipulation }
+button { border:0; background:none; padding:0; display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:8px; white-space:nowrap }
+button:hover,select:hover { color:white; background:#242a2b }
+button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--green); outline-offset:4px }
+button:active { transform:translateY(1px) }
+svg { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; width:20px; height:20px; flex:none }
+main { width:min(94vw,1360px, max(780px, (100dvh - 294px) * 16 / 9)); margin:16px auto }
+.brand,nav,.transport,.toolbar,.style,.modes,.timeline,.speed { display:flex; align-items:center }
+header { display:grid; grid-template-columns:1fr auto 1fr; gap:18px; margin-bottom:17px }
+.brand { gap:12px }
+.brand svg { width:36px; height:36px; color:var(--green) }
+h1 { font-size:21px; font-weight:620; letter-spacing:-.7px; margin:0 }
+nav { gap:4px; background:#15191a; padding:4px; border-radius:12px; border:1px solid #262c2e }
+nav button,.modes button { height:33px; font-size:14px; padding:0 16px; font-weight:520; color:var(--quiet) }
+nav button[aria-current=true] { background:#303737; color:#fff; box-shadow:0 1px 3px #0003 }
+#about { justify-self:end; font-size:14px; color:#b0bab9; padding:8px }
+[hidden] { display:none !important }
+#about svg { width:17px; height:17px }
+.stage { position:relative; overflow:hidden; background:#060809; border-radius:16px; aspect-ratio:16/9; isolation:isolate }
+.stage canvas { position:absolute; width:100%; height:100%; inset:0; pointer-events:none }
+#glass { z-index:1 }
+#surface { position:absolute; inset:0; width:100%; border-radius:0; background:none; z-index:2 }
+#surface:focus-visible { outline-offset:-4px }
+.speed { position:absolute; bottom:0; left:0; z-index:3; pointer-events:none; padding:12% 18% 2.3% 2.8%; align-items:baseline; gap:8px; background:radial-gradient(ellipse at bottom left, #05090994,transparent 70%); text-shadow:0 1px 5px #0007 }
+#mph { font-size:clamp(30px,4vw,62px); font-weight:500; letter-spacing:-.06em; line-height:1; font-variant-numeric:tabular-nums }
+.unit { font-size:clamp(12px,1.2vw,18px); color:#fffe; font-weight:500 }
+#error { position:absolute; z-index:4; top:42%; text-align:center; width:100%; background:#121718; padding:18px }
+.timeline { height:36px; position:relative; margin-top:7px }
+.track { background:#353c3d; height:5px; width:100%; border-radius:5px; position:relative }
+.track:before,.track:after { content:""; position:absolute; top:0; width:3px; height:100%; background:#0b0e0f }
+.track:before { left:35% }
+.track:after { left:65% }
+#progress { background:var(--green); height:100%; border-radius:5px; position:relative; width:0 }
+#progress:after { content:""; position:absolute; right:0; top:50%; transform:translate(50%,-50%); width:13px; height:13px; background:var(--green); border-radius:50%; z-index:1 }
+#scrub { position:absolute; inset:0; width:100%; opacity:0; margin:0; height:100%; cursor:pointer }
+.timeline:focus-within .track { outline:2px solid #fff; outline-offset:5px }
+.toolbar { justify-content:space-between; gap:12px; min-height:48px }
+.transport,.style { gap:10px }
+.icon { width:36px; height:38px; color:#c6cecd }
+#toggle { border-radius:50%; background:var(--green); color:#0d231d; width:44px; height:44px }
+#toggle:hover { background:#a6ffe1 }
+#toggle svg { fill:currentColor; stroke:none; width:22px; height:22px }
+#toggle[data-playing=true] .playIcon,#toggle[data-playing=false] .pauseIcon { display:none }
+.time { font:14px/1.4 Consolas,monospace; margin:0 6px; white-space:nowrap }
+.time span { color:#929b9d }
+select { background:#191e1f; border:none; border-radius:8px; height:32px; font-size:14px; padding:0 5px 0 9px }
+.modes { border-radius:10px; padding:3px; background:#181d1e; border:1px solid #292f30 }
+.modes button { padding:0 13px; font-size:13px }
+.modes button[aria-pressed=true] { background:#273e37; color:#92ffda }
+.experiment { display:flex; align-items:center; justify-content:space-between; gap:20px; border-top:1px solid var(--line); padding-top:14px; margin-top:14px; min-height:70px; font-size:14px }
+.experiment p { margin:0; line-height:1.5; color:var(--quiet) }
+.experiment strong { color:#e8f1ef; font-weight:550 }
+.experiment button { padding:10px 13px; background:#1c2525; color:var(--green) }
+.experiment button:hover { background:#303f3d }
+.experiment label { flex:1; min-width:0; font-size:13px; font-weight:500 }
+.experiment output { float:right; font-variant-numeric:tabular-nums; color:var(--green) }
+input[type=range] { accent-color:var(--green) }
+.experiment input { display:block; width:100%; margin:8px 0 0 }
+.result { width:200px; text-align:right; font-size:13px }
+.result strong { font-size:16px; font-variant-numeric:tabular-nums }
+#player:fullscreen .experiment { display:none }
+#full { margin-left:5px }
+dialog { background:#171c1d; border:1px solid #343b3c; color:#eef4f2; border-radius:18px; padding:26px 30px 24px; max-width:min(92vw,510px); line-height:1.55 }
+dialog::backdrop { background:#000a }
+h2 { margin:0; letter-spacing:-.5px; font-size:22px; font-weight:600 }
+dialog p { color:#bfcbca; margin:14px 0 }
+dialog a { color:var(--green); text-underline-offset:3px }
+dialog code { overflow-wrap:anywhere; font-size:13px; color:#e3ecea }
+#close { float:right; margin:-4px -6px 0 10px }
+dl { display:grid; grid-template-columns:auto 1fr; gap:5px 18px; font-size:14px; padding-top:12px; border-top:1px solid #333b3b }
+dt { color:var(--quiet) }
+dd { margin:0; text-align:right; font-variant-numeric:tabular-nums }
+.tips { font-size:13px; color:var(--quiet); border-top:1px solid #333b3b; padding-top:14px; margin-bottom:0 }
+#player:fullscreen { background:#060809; display:flex; align-items:center; justify-content:center }
+#player:fullscreen .stage { width:min(100vw, 100dvh * 16 / 9); border-radius:0 }
+#player:fullscreen .controls { position:absolute; bottom:0; width:100%; padding:50px 3vw 18px; background:linear-gradient(transparent,#050808e8); z-index:5; transition:opacity .22s }
+#player:fullscreen .speed { display:none }
+#player:fullscreen.quiet { cursor:none }
+#player:fullscreen.quiet .controls { opacity:0; pointer-events:none }
+@media(max-width:900px) {
+  header { grid-template-columns:1fr auto auto; gap:12px }
+  .style,.transport { gap:5px }
+  .modes button,nav button { padding:0 10px }
+}
+@media(max-width:760px) {
+  main { width:94vw; margin:12px auto }
+  header { grid-template-columns:1fr auto; gap:12px; margin-bottom:12px }
+  nav { grid-column:1/-1; grid-row:2; justify-content:center }
+  nav button { flex:1; font-size:13px; padding:0 3px }
+  .brand { gap:8px }
+  .brand svg { width:30px; height:30px }
+  h1 { font-size:19px }
+  .stage { border-radius:11px }
+  .toolbar { flex-wrap:wrap; gap:13px; justify-content:center }
+  .transport { width:100%; justify-content:center; gap:8px }
+  .style { width:100%; justify-content:center; gap:8px }
+  .modes button { padding:0 9px; gap:4px }
+  .time { font-size:13px }
+  .experiment { flex-wrap:wrap; gap:12px; font-size:13px; margin-top:10px }
+  .experiment p { flex:1; min-width:180px }
+  .experiment label { flex:1 1 145px }
+  .experiment .result { flex-basis:100%; text-align:left }
+  .result br { display:none }
+  .result strong { margin-right:10px }
+  #full { margin:0 }
+  #player:fullscreen .controls { padding-bottom:12px }
+}
+@media(max-width:390px) {
+  .style { gap:3px }
+}
+@media(max-height:500px) and (orientation:landscape) {
+  main { width:min(96vw, max(450px, (100dvh - 195px)*16/9)); margin:4px }
+  header { display:flex; margin:0 0 3px; justify-content:space-between; gap:3px }
+  header .brand h1,header #about span { display:none }
+  nav { padding:0; background:none; border:0; flex:1 }
+  nav button { font-size:12px; padding:0 6px; flex:1; height:28px }
+  .timeline { margin:0; height:23px }
+  .toolbar { flex-wrap:nowrap; gap:4px; min-height:32px }
+  .transport,.style { gap:3px; width:auto }
+  .icon,#toggle { width:30px; height:30px }
+  .time { font-size:11px; margin:0 2px }
+  .modes button { height:25px; padding:0 6px; font-size:12px }
+  select { font-size:12px; padding:0 }
+  .experiment { margin-top:6px; padding-top:6px; min-height:43px; font-size:12px; gap:8px }
+  .experiment label { flex:1 1 125px; font-size:12px }
+  .experiment .result { flex:1 1 130px; font-size:11px }
+  .experiment .result strong { display:block; font-size:13px }
+  .result br { display:none }
+  .experiment button { padding:6px }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M4 31C4 17 31 18 19 5M16 31C16 20 37 17 23 5" stroke-width="3.5"/></svg>
+      <h1>HUD Lab</h1>
+    </div>
+    <nav aria-label="Jump to scene">
+      <button data-start="0" data-cue="182" aria-current="true">Exit ramp</button>
+      <button data-start="420">Freeway</button>
+      <button data-start="780" data-cue="1000">Slowdown</button>
+    </nav>
+    <button id="about" aria-label="How it works"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg><span>How it works</span></button>
+  </header>
+  <section id="player" aria-label="Animated replay of recorded openpilot predictions">
+    <div class="stage">
+      <video hidden muted playsinline loop preload="auto"></video>
+      <canvas width="960" height="540" id="road" aria-label="Animated sunset road or optional camera replay"></canvas>
+      <canvas width="1920" height="1080" id="glass" aria-label="Projected model path"></canvas>
+      <button id="surface" aria-label="Play or pause video" tabindex="-1"></button>
+      <div class="speed" hidden><span id="mph">–</span><span class="unit">mph</span></div>
+      <span id="sourceBadge" style="position:absolute;top:4%;right:3%;color:white;background:#08162dcc;font:600 12px system-ui;padding:6px 12px;border-radius:20px;pointer-events:none">Simulated HUD · animated road</span>
+      <p id="error" hidden></p>
+    </div>
+    <div class="controls">
+      <div class="timeline">
+        <div class="track"><div id="progress"></div></div>
+        <input type="range" id="scrub" min="0" max="1199" value="0" aria-label="Seek by frame">
+      </div>
+      <div class="toolbar">
+        <div class="transport">
+          <button class="icon" id="previous" title="Previous frame (←)" aria-label="Previous frame"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7Z"/></svg></button>
+          <button id="toggle" data-playing="false" aria-label="Play" title="Play (Space)">
+            <svg class="playIcon" viewBox="0 0 24 24"><path d="M6 3v18l15-9Z"/></svg>
+            <svg class="pauseIcon" viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+          </button>
+          <button class="icon" id="next" title="Next frame (→)" aria-label="Next frame"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7Z"/></svg></button>
+          <div class="time"><output id="elapsed">00:00</output><span> / 01:00</span></div>
+          <select aria-label="Playback speed" id="rate" title="Playback speed">
+            <option value=".25">0.25×</option><option value=".5">0.5×</option>
+            <option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+          </select>
+        </div>
+        <div class="style">
+          <div class="modes" role="group" aria-label="Path display">
+            <button data-mode="preview" aria-pressed="true">3s preview</button>
+            <button data-mode="dots" aria-pressed="false">Time dots</button>
+            <button data-mode="ribbon" aria-pressed="false">Ribbon</button>
+          </div>
+          <button class="icon" id="full" title="Fullscreen (F)" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/></svg></button>
+        </div>
+      </div>
+      <div class="experiment" id="previewSettings">
+        <p id="previewText"><strong>Each dot is half a second.</strong><br>Watch the path shorten as the car slows down.</p>
+        <p id="mirrorText" hidden><strong>Vertical flip for a tabletop reflection.</strong><br>Press M to return to the road view.</p>
+        <button id="reflect" aria-pressed="false">Desk reflection</button>
+      </div>
+      <div class="experiment" id="roadSettings" hidden>
+        <label>Head shift <output id="offset"></output><input id="head" type="range" min="-8" max="8" value="0" step="1" aria-label="Simulated head shift in centimeters"></label>
+        <label>Image distance <output id="distance"></output><input id="plane" type="range" min="1" max="15" value="2.5" step="0.5" aria-label="Virtual image distance in meters"></label>
+        <p class="result"><strong id="miss"></strong><br>Drift at 30 m · simulated</p>
+      </div>
+    </div>
+  </section>
+</main>
+<dialog aria-labelledby="detailTitle">
+  <button class="icon" id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <h2 id="detailTitle">How it works</h2>
+  <p>This offline experiment puts recorded openpilot predictions on an animated road. You can also load the matching camera replay. The sliders simulate movement. Your camera and microphone stay off.</p>
+  <p><b>3s preview</b> shows measured speed and the model’s speed prediction three seconds ahead. The diagram exaggerates turns. Each dot represents half a second of travel.</p>
+  <p><b>Time dots and Ribbon</b> show predictions above the hood, up to 45 m ahead or just before a detected vehicle. When you move the head slider, the white dashes show the original prediction. The drift estimate uses a flat virtual image and a single fixed viewpoint.</p>
+  <p><b>Desk reflection</b> flips the preview vertically on black. Try it on a stationary desk with a clear plastic cover angled above the screen.</p>
+  <p><a href="?camera=1">Camera replay</a> requires a local road.mp4 file. <a href="?">Return to the animated road</a>.</p>
+  <dl>
+    <dt>Recording</dt><dd>comma four · openpilot 0.10.4</dd>
+    <dt>Source</dt><dd><a href="https://github.com/commaai/openpilot/blob/master/openpilot/tools/replay/replay.h" target="_blank" rel="noopener">comma.ai demo drive</a></dd>
+    <dt>Route</dt><dd><code>5beb9b58bd12b691|0000010a--a51155e496</code></dd>
+    <dt>Segment</dt><dd id="segment"></dd>
+    <dt>Camera frame</dt><dd id="sourceFrame"></dd>
+    <dt>Prediction</dt><dd><code>modelV2</code> · 20 Hz</dd>
+  </dl>
+  <p class="tips">Space plays or pauses. ← and → step one frame. M toggles the reflection. F toggles fullscreen.</p>
+</dialog>
+<script src="drive.js"></script>
+<script src="render.js"></script>
+<script src="hud.js"></script>
+<script src="sunset.js"></script>
+<script src="player.js"></script>
+</body>
+</html>

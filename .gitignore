@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+*.mp4
+*.wav
+*.hevc
+*.rgba
+film/preview*.jpg
+film/concat.txt
+.DS_Store
